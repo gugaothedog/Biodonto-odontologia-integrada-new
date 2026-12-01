@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
-    "start": "node server.ts",
+    "start": "tsx server.ts",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -15,7 +15,9 @@
     "lucide-react": "^0.563.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "@upstash/redis": "^1.35.3",
+    "@vercel/blob": "^1.1.1"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
