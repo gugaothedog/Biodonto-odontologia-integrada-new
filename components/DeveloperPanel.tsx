@@ -824,14 +824,14 @@ export const DeveloperPanel: React.FC<DeveloperPanelProps> = ({
               </div>
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-gray-600 uppercase">
-                  Nova senha (mínimo 4 caracteres)
+                  Nova senha (mínimo 10 caracteres)
                 </label>
                 <input
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-gray-300 text-sm bg-white outline-none focus:border-[#0D47A1]"
-                  minLength={4}
+                  minLength={10}
                   required
                 />
               </div>
