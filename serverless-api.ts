@@ -95,7 +95,7 @@ function sanitizeConfig(raw: unknown): SiteConfig | null {
   const team = obj.team.map((m: any) => ({ id: String(m?.id || randomUUID()).slice(0,64), name: String(m?.name || '').trim().slice(0,100), role: String(m?.role || '').trim().slice(0,100) }));
   const hours = obj.hours.map((h: any) => ({ id: String(h?.id || randomUUID()).slice(0,64), day: String(h?.day || '').trim().slice(0,100), time: String(h?.time || '').trim().slice(0,100), closed: Boolean(h?.closed) }));
   if (team.some((m: any) => !m.name || !m.role) || hours.some((h: any) => !h.day || !h.time)) return null;
-  return { images: images as SiteConfig['images'], team, hours };
+  return { images: images as unknown as SiteConfig['images'], team, hours };
 }
 
 export async function handleApi(request: Request, forcedPath?: string): Promise<Response> {
