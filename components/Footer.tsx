@@ -48,6 +48,10 @@ export const Footer: React.FC<FooterProps> = ({ onSecretTrigger, logoUrl }) => {
           <button
             type="button"
             onClick={onSecretTrigger}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              onSecretTrigger();
+            }}
             className="bg-transparent border-0 p-0 m-0 font-inherit text-inherit cursor-default select-none focus:outline-none"
             tabIndex={-1}
             aria-hidden="true"
