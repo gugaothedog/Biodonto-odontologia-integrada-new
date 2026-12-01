@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { get, list, put } from '@vercel/blob';
-import { DEFAULT_SITE_CONFIG, type SiteConfig } from '../types';
+import { DEFAULT_SITE_CONFIG, type SiteConfig } from './types';
 
 const AUTH_PATH = 'admin/auth.json';
 const CONFIG_PATH = 'admin/site-config.json';
@@ -63,7 +63,7 @@ function failAttempt(ip: string) {
 function clearAttempts(ip: string) { attempts.delete(ip); }
 
 async function readBlobJson<T>(pathname: string): Promise<T | null> {
-  const found = await list({ prefix: pathname, limit: 10, access: 'private' });
+  const found = await list({ prefix: pathname, limit: 10 });
   const blob = found.blobs.find((item) => item.pathname === pathname);
   if (!blob) return null;
   const result = await get(blob.url, { access: 'private' });
@@ -182,7 +182,7 @@ export async function handleApi(request: Request, forcedPath?: string): Promise<
     if (path === 'dev/image' && request.method === 'GET') {
       const key = url.searchParams.get('key') || '';
       if (!/^site-assets\/[0-9a-f-]+\.(png|jpg|webp|ico)$/.test(key)) return new Response('Not found', { status: 404 });
-      const found = await list({ prefix: key, limit: 5, access: 'private' });
+      const found = await list({ prefix: key, limit: 5 });
       const blob = found.blobs.find((item) => item.pathname === key);
       if (!blob) return new Response('Not found', { status: 404 });
       const result = await get(blob.url, { access: 'private' });
