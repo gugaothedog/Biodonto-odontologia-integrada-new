@@ -4,9 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "tsx local-server.ts",
     "build": "vite build && node scripts/copy-dist.mjs",
-    "start": "tsx server.ts",
+    "start": "tsx local-server.ts",
     "preview": "vite preview"
   },
   "dependencies": {
