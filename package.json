@@ -15,7 +15,8 @@
     "lucide-react": "^0.563.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "@vercel/blob": "^2.3.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
