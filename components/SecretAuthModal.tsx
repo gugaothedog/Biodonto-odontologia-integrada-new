@@ -113,8 +113,9 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
             setPassword(e.target.value);
             if (hasError) setHasError(false);
           }}
-          placeholder={configured ? 'Senha' : 'Definir senha'}
-          autoComplete="current-password"
+          placeholder={configured ? 'Senha' : 'Definir senha (10+ caracteres)'}
+          autoComplete={configured ? 'current-password' : 'new-password'}
+          minLength={configured ? 1 : 10}
           disabled={loading}
           className={`w-full px-4 py-3 rounded-xl bg-white text-gray-900 placeholder-gray-400 shadow-2xl outline-none border-2 transition-all ${
             hasError
