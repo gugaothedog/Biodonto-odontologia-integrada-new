@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 296">
+<circle cx="148" cy="148" r="145" fill="#fff" stroke="#1686bd" stroke-width="2"/>
+<path d="M67 211 148 63 229 211Z" fill="none" stroke="#777" stroke-width="3"/>
+<path d="M130 111c-10 0-16 8-16 18 0 12 8 22 11 34 2 8 3 17 9 17 7 0 7-14 14-14s7 14 14 14c6 0 7-9 9-17 3-12 11-22 11-34 0-10-6-18-16-18-7 0-12 4-18 4s-11-4-18-4Z" fill="#69c5c6"/>
+<text x="148" y="191" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="700" letter-spacing="1.2" fill="#2588b2">BIODONTO</text>
+<text x="148" y="207" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" fill="#777">Odontologia Integrada</text>
+</svg>
