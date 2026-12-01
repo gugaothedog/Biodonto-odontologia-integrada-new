@@ -16,28 +16,44 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
   const [envManaged, setEnvManaged] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [statusError, setStatusError] = useState('');
+  const [checkingStatus, setCheckingStatus] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen) {
       setPassword('');
       setErrorMessage('');
+      setStatusError('');
+      setCheckingStatus(false);
       return;
     }
 
     let cancelled = false;
+    setCheckingStatus(true);
+    setStatusError('');
     fetch('/api/dev/status')
-      .then((res) => (res.ok ? res.json() : { configured: true, envManaged: false }))
-      .then((data: { configured?: boolean; envManaged?: boolean }) => {
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as {
+          configured?: boolean;
+          envManaged?: boolean;
+          error?: string;
+        };
+        if (!res.ok) {
+          throw new Error(data.error || `Falha ao verificar o painel (erro ${res.status}).`);
+        }
         if (!cancelled) {
           setConfigured(Boolean(data.configured));
           setEnvManaged(Boolean(data.envManaged));
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (!cancelled) {
-          setConfigured(true);
+          setStatusError(error instanceof Error ? error.message : 'Não foi possível verificar a configuração do painel.');
         }
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingStatus(false);
       });
 
     const timer = setTimeout(() => {
@@ -61,7 +77,7 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!password || loading) return;
+    if (!password || loading || checkingStatus || statusError) return;
 
     setLoading(true);
     setErrorMessage('');
@@ -109,6 +125,16 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-xs"
       >
+        {statusError && (
+          <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            {statusError}
+          </p>
+        )}
+        {!configured && !statusError && (
+          <p className="mb-2 text-center text-sm font-semibold text-white">
+            Escolha sua senha para ativar o painel
+          </p>
+        )}
         <input
           ref={inputRef}
           type="password"
@@ -117,10 +143,11 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
             setPassword(e.target.value);
             if (errorMessage) setErrorMessage('');
           }}
-          placeholder={configured ? 'Senha' : 'Definir senha (8+ caracteres)'}
+          placeholder={checkingStatus ? 'Verificando...' : configured ? 'Senha' : 'Escolha sua senha'}
           autoComplete={configured ? 'current-password' : 'new-password'}
           minLength={configured ? 1 : 8}
-          disabled={loading}
+          maxLength={128}
+          disabled={loading || checkingStatus || Boolean(statusError)}
           aria-invalid={Boolean(errorMessage)}
           aria-describedby={errorMessage ? 'dev-login-error' : undefined}
           className={`w-full px-4 py-3 rounded-xl bg-white text-gray-900 placeholder-gray-400 shadow-2xl outline-none border-2 transition-all ${
@@ -144,7 +171,7 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
             Verificando...
           </p>
         )}
-        <button type="submit" disabled={loading || !password} className="sr-only">
+        <button type="submit" disabled={loading || checkingStatus || Boolean(statusError) || !password} className="sr-only">
           Entrar
         </button>
       </form>
