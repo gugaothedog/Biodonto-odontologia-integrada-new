@@ -12,6 +12,7 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
   onAuthenticated,
 }) => {
   const [password, setPassword] = useState('');
+  const [setupKey, setSetupKey] = useState('');
   const [configured, setConfigured] = useState<boolean>(true);
   const [envManaged, setEnvManaged] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
@@ -21,6 +22,7 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
   useEffect(() => {
     if (!isOpen) {
       setPassword('');
+      setSetupKey('');
       setHasError(false);
       return;
     }
@@ -71,7 +73,7 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, setupKey }),
       });
 
       if (!res.ok) {
@@ -105,6 +107,20 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-xs"
       >
+        {!configured && (
+          <input
+            type="password"
+            value={setupKey}
+            onChange={(e) => {
+              setSetupKey(e.target.value);
+              if (hasError) setHasError(false);
+            }}
+            placeholder="Código único de primeiro acesso"
+            autoComplete="off"
+            disabled={loading || checkingStatus || Boolean(statusError)}
+            className="w-full mb-3 px-4 py-3 rounded-xl bg-white text-gray-900 placeholder-gray-400 shadow-2xl outline-none border-2 border-transparent focus:border-[#64B5F6]"
+          />
+        )}
         <input
           ref={inputRef}
           type="password"
@@ -113,9 +129,11 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
             setPassword(e.target.value);
             if (hasError) setHasError(false);
           }}
-          placeholder={configured ? 'Senha' : 'Definir senha'}
-          autoComplete="current-password"
-          disabled={loading}
+          placeholder={checkingStatus ? 'Verificando...' : configured ? 'Senha' : 'Escolha sua nova senha'}
+          autoComplete={configured ? 'current-password' : 'new-password'}
+          minLength={configured ? 1 : 8}
+          maxLength={128}
+          disabled={loading || checkingStatus || Boolean(statusError)}
           className={`w-full px-4 py-3 rounded-xl bg-white text-gray-900 placeholder-gray-400 shadow-2xl outline-none border-2 transition-all ${
             hasError
               ? 'border-red-500 ring-2 ring-red-500/30'
