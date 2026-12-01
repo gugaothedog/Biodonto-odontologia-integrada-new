@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { get, list, put } from '@vercel/blob';
-import { DEFAULT_SITE_CONFIG, type SiteConfig } from './types';
+import { DEFAULT_SITE_CONFIG, type SiteConfig } from './types.js';
 
 const AUTH_PATH = 'admin/auth.json';
 const CONFIG_PATH = 'admin/site-config.json';
