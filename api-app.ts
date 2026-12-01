@@ -175,7 +175,7 @@ app.post('/api/dev/claim', async (req, res) => {
     if (!(await allowedAttempt(ip))) { res.status(429).json({ error: 'Muitas tentativas. Tente novamente mais tarde.' }); return; }
     if (envPassword() || await getAuth()) { res.status(409).json({ error: 'A senha já foi configurada.' }); return; }
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    if (password.length < 10 || password.length > 128) { res.status(400).json({ error: 'A senha deve ter entre 10 e 128 caracteres.' }); return; }
+    if (password.length < 8 || password.length > 128) { res.status(400).json({ error: 'A senha deve ter entre 8 e 128 caracteres.' }); return; }
     const auth = { ...hashPassword(password), updatedAt: new Date().toISOString() };
     const saved = await redisClient().set('biodonto:admin-auth', auth, { nx: true });
     if (saved !== 'OK') { res.status(409).json({ error: 'A senha já foi configurada.' }); return; }
@@ -221,7 +221,7 @@ app.post('/api/dev/change-password', requireDevAuth, async (req, res) => {
     const next = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
     const stored = await getAuth();
     if (!stored || !verifyPassword(current, stored)) { res.status(401).json({ error: 'Senha atual incorreta.' }); return; }
-    if (next.length < 10 || next.length > 128) { res.status(400).json({ error: 'A nova senha deve ter entre 10 e 128 caracteres.' }); return; }
+    if (next.length < 8 || next.length > 128) { res.status(400).json({ error: 'A nova senha deve ter entre 8 e 128 caracteres.' }); return; }
     await redisClient().set('biodonto:admin-auth', { ...hashPassword(next), updatedAt: new Date().toISOString() });
     res.json({ ok: true });
   } catch (error) {
