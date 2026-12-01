@@ -34,7 +34,7 @@ const DEFAULT_CONFIG: SiteConfig = {
 };
 
 const app = express();
-app.use(express.json({ limit: '7mb' }));
+app.use(express.json({ limit: '4.3mb' }));
 
 function redisClient(): Redis {
   if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
@@ -244,10 +244,10 @@ app.put('/api/site-config', requireDevAuth, async (req, res) => {
 app.post('/api/dev/upload', requireDevAuth, async (req, res) => {
   try {
     const data = typeof req.body?.dataBase64 === 'string' ? req.body.dataBase64 : '';
-    if (!data || data.length > 7_000_000) { res.status(400).json({ error: 'Imagem inválida ou maior que 5MB.' }); return; }
+    if (!data || data.length > 4_300_000) { res.status(400).json({ error: 'Imagem inválida ou maior que 5MB.' }); return; }
     const cleaned = data.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
     const buffer = Buffer.from(cleaned, 'base64');
-    if (!buffer.length || buffer.length > 5 * 1024 * 1024) { res.status(400).json({ error: 'Imagem excede o limite de 5MB.' }); return; }
+    if (!buffer.length || buffer.length > 3 * 1024 * 1024) { res.status(400).json({ error: 'Imagem excede o limite de 3MB.' }); return; }
     let contentType = '';
     if (buffer.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') contentType = 'image/png';
     else if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) contentType = 'image/jpeg';
