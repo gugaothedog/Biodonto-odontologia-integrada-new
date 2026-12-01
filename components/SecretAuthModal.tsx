@@ -15,6 +15,9 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
   const [setupKey, setSetupKey] = useState('');
   const [configured, setConfigured] = useState<boolean>(true);
   const [envManaged, setEnvManaged] = useState<boolean>(false);
+  const [requiresSetupKey, setRequiresSetupKey] = useState<boolean>(false);
+  const [checkingStatus, setCheckingStatus] = useState<boolean>(false);
+  const [statusError, setStatusError] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -24,21 +27,32 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
       setPassword('');
       setSetupKey('');
       setHasError(false);
+      setStatusError(false);
       return;
     }
 
     let cancelled = false;
+    setCheckingStatus(true);
+    setStatusError(false);
     fetch('/api/dev/status')
-      .then((res) => (res.ok ? res.json() : { configured: true, envManaged: false }))
-      .then((data: { configured?: boolean; envManaged?: boolean }) => {
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Status error'))))
+      .then((data: { configured?: boolean; envManaged?: boolean; requiresSetupKey?: boolean }) => {
         if (!cancelled) {
           setConfigured(Boolean(data.configured));
           setEnvManaged(Boolean(data.envManaged));
+          setRequiresSetupKey(Boolean(data.requiresSetupKey));
         }
       })
       .catch(() => {
         if (!cancelled) {
           setConfigured(true);
+          setRequiresSetupKey(false);
+          setStatusError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCheckingStatus(false);
         }
       });
 
@@ -63,7 +77,7 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!password || loading) return;
+    if (!password || loading || checkingStatus) return;
 
     setLoading(true);
     setHasError(false);
@@ -73,7 +87,7 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password, setupKey }),
+        body: JSON.stringify(requiresSetupKey ? { password, setupKey } : { password }),
       });
 
       if (!res.ok) {
@@ -86,6 +100,7 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
       const data = (await res.json()) as { token?: string };
       if (data.token) {
         setPassword('');
+        setSetupKey('');
         onAuthenticated(data.token, envManaged);
       } else {
         setHasError(true);
@@ -107,7 +122,7 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-xs"
       >
-        {!configured && (
+        {!configured && requiresSetupKey && (
           <input
             type="password"
             value={setupKey}
@@ -117,7 +132,7 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
             }}
             placeholder="Código único de primeiro acesso"
             autoComplete="off"
-            disabled={loading || checkingStatus || Boolean(statusError)}
+            disabled={loading || checkingStatus || statusError}
             className="w-full mb-3 px-4 py-3 rounded-xl bg-white text-gray-900 placeholder-gray-400 shadow-2xl outline-none border-2 border-transparent focus:border-[#64B5F6]"
           />
         )}
@@ -129,11 +144,11 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
             setPassword(e.target.value);
             if (hasError) setHasError(false);
           }}
-          placeholder={checkingStatus ? 'Verificando...' : configured ? 'Senha' : 'Escolha sua nova senha'}
+          placeholder={checkingStatus ? 'Verificando...' : configured ? 'Senha' : 'Definir senha'}
           autoComplete={configured ? 'current-password' : 'new-password'}
-          minLength={configured ? 1 : 8}
+          minLength={configured ? 1 : requiresSetupKey ? 8 : 4}
           maxLength={128}
-          disabled={loading || checkingStatus || Boolean(statusError)}
+          disabled={loading || checkingStatus || statusError}
           className={`w-full px-4 py-3 rounded-xl bg-white text-gray-900 placeholder-gray-400 shadow-2xl outline-none border-2 transition-all ${
             hasError
               ? 'border-red-500 ring-2 ring-red-500/30'

@@ -32,7 +32,8 @@ const App: React.FC = () => {
   useEffect(() => {
     let active = true;
     fetch('/api/site-config')
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('API unavailable'))))
+      .catch(() => fetch('/site-config.json').then((res) => (res.ok ? res.json() : null)))
       .then((data: SiteConfig | null) => {
         if (active && data && data.images && Array.isArray(data.team) && Array.isArray(data.hours)) {
           setSiteConfig(data);

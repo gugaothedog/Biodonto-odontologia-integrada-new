@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import pathModule from 'node:path';
 import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { get, list, put } from '@vercel/blob';
 import { DEFAULT_SITE_CONFIG, type SiteConfig } from './types.js';
@@ -88,7 +90,14 @@ function sanitizeConfig(raw: unknown): SiteConfig | null {
   for (const key of fields) {
     const value = typeof obj.images[key] === 'string' ? obj.images[key].trim() : '';
     if (value.length > 2048) return null;
-    if (value && !/^https?:\/\//i.test(value) && !/^\/api\/dev\/image\?key=site-assets%2F[0-9a-f-]+\.(png|jpg|webp|ico)$/i.test(value)) return null;
+    if (
+      value &&
+      !/^https?:\/\//i.test(value) &&
+      !/^\/brand\/[0-9a-f-]+\.(png|jpg|webp|ico)$/i.test(value) &&
+      !/^\/api\/dev\/image\?key=site-assets%2F[0-9a-f-]+\.(png|jpg|webp|ico)$/i.test(value)
+    ) {
+      return null;
+    }
     images[key] = value;
   }
   if (!images.heroBackground || !images.aboutImage || obj.team.length > 50 || obj.hours.length > 20) return null;
@@ -105,7 +114,11 @@ export async function handleApi(request: Request, forcedPath?: string): Promise<
     const body = ['POST', 'PUT', 'PATCH'].includes(request.method) ? await request.json().catch(() => ({})) as Record<string, any> : {};
     if (path === 'dev/status' && request.method === 'GET') {
       const auth = await readBlobJson(AUTH_PATH);
-      return json({ configured: Boolean(auth), envManaged: false });
+      return json({
+        configured: Boolean(auth),
+        envManaged: false,
+        requiresSetupKey: Boolean(process.env.DEV_ADMIN_SETUP_KEY),
+      });
     }
     if (path === 'dev/claim' && request.method === 'POST') {
       const ip = ipOf(request);
@@ -153,7 +166,17 @@ export async function handleApi(request: Request, forcedPath?: string): Promise<
     }
     if (path === 'site-config' && request.method === 'GET') {
       const config = await readBlobJson<SiteConfig>(CONFIG_PATH);
-      return json(config || DEFAULT_SITE_CONFIG);
+      if (config) return json(config);
+      try {
+        const publicConfigPath = pathModule.resolve(process.cwd(), 'public', 'site-config.json');
+        if (fs.existsSync(publicConfigPath)) {
+          const parsed = sanitizeConfig(JSON.parse(fs.readFileSync(publicConfigPath, 'utf8')));
+          if (parsed) return json(parsed);
+        }
+      } catch {
+        // Fallback to default config
+      }
+      return json(DEFAULT_SITE_CONFIG);
     }
     if (path === 'site-config' && request.method === 'PUT') {
       if (!authorized(request)) return json({ error: 'Sessão inválida ou expirada.' }, 401);

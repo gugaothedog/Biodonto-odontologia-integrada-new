@@ -63,6 +63,9 @@ const DATA_DIR = path.resolve(process.cwd(), 'data');
 const CONFIG_FILE = path.join(DATA_DIR, 'site-config.json');
 const AUTH_FILE = path.join(DATA_DIR, 'auth.json');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+const PUBLIC_DIR = path.resolve(process.cwd(), 'public');
+const PUBLIC_CONFIG_FILE = path.join(PUBLIC_DIR, 'site-config.json');
+const PUBLIC_BRAND_DIR = path.join(PUBLIC_DIR, 'brand');
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
@@ -213,7 +216,10 @@ function clearAttempts(ip: string): void {
 function isSafeImageUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed || trimmed.length > 2048) return false;
-  if (/^\/uploads\/[0-9a-f-]+\.(png|jpg|webp|ico)$/.test(trimmed)) {
+  if (/^\/(uploads|brand)\/[0-9a-f-]+\.(png|jpg|webp|ico)$/.test(trimmed)) {
+    return true;
+  }
+  if (/^\/api\/dev\/image\?key=site-assets%2F[0-9a-f-]+\.(png|jpg|webp|ico)$/i.test(trimmed)) {
     return true;
   }
   try {
@@ -282,21 +288,76 @@ function sanitizeConfig(raw: unknown): SiteConfig | null {
 }
 
 function readSiteConfig(): SiteConfig {
-  try {
-    if (!fs.existsSync(CONFIG_FILE)) return DEFAULT_CONFIG;
-    const raw = fs.readFileSync(CONFIG_FILE, 'utf8');
-    const parsed = sanitizeConfig(JSON.parse(raw));
-    return parsed || DEFAULT_CONFIG;
-  } catch {
-    return DEFAULT_CONFIG;
+  const candidates = [CONFIG_FILE, PUBLIC_CONFIG_FILE];
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const raw = fs.readFileSync(file, 'utf8');
+      const parsed = sanitizeConfig(JSON.parse(raw));
+      if (parsed) return parsed;
+    } catch {
+      // Try next candidate
+    }
   }
+  return DEFAULT_CONFIG;
 }
 
-function writeFileAtomic(targetPath: string, content: string): void {
-  ensureDataDirs();
+function writeFileAtomic(targetPath: string, content: string, mode = 0o600): void {
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
   const tmpPath = `${targetPath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-  fs.writeFileSync(tmpPath, content, { encoding: 'utf8', mode: 0o600 });
+  fs.writeFileSync(tmpPath, content, { encoding: 'utf8', mode });
   fs.renameSync(tmpPath, targetPath);
+}
+
+function promoteUploadsToPublicBrand(config: SiteConfig): SiteConfig {
+  const imageFields: Array<keyof SiteImages> = ['logoUrl', 'faviconUrl', 'heroBackground', 'aboutImage'];
+  const nextImages: SiteImages = { ...config.images };
+
+  fs.mkdirSync(PUBLIC_BRAND_DIR, { recursive: true });
+
+  for (const field of imageFields) {
+    const val = nextImages[field];
+    const match = /^\/uploads\/([0-9a-f-]+\.(png|jpg|webp|ico))$/.exec(val);
+    if (!match) continue;
+
+    const filename = match[1];
+    const srcPath = path.resolve(UPLOADS_DIR, filename);
+    const destPath = path.resolve(PUBLIC_BRAND_DIR, filename);
+
+    if (
+      srcPath.startsWith(UPLOADS_DIR + path.sep) &&
+      destPath.startsWith(PUBLIC_BRAND_DIR + path.sep) &&
+      fs.existsSync(srcPath)
+    ) {
+      fs.copyFileSync(srcPath, destPath);
+      fs.chmodSync(destPath, 0o644);
+      nextImages[field] = `/brand/${filename}`;
+    }
+  }
+
+  // Clean up unreferenced files in public/brand so only active permanent assets remain
+  try {
+    const activeBrandFiles = new Set(
+      Object.values(nextImages)
+        .map((url) => /^\/brand\/([0-9a-f-]+\.(png|jpg|webp|ico))$/.exec(url)?.[1])
+        .filter((f): f is string => Boolean(f))
+    );
+    for (const entry of fs.readdirSync(PUBLIC_BRAND_DIR)) {
+      if (!activeBrandFiles.has(entry)) {
+        const orphan = path.resolve(PUBLIC_BRAND_DIR, entry);
+        if (orphan.startsWith(PUBLIC_BRAND_DIR + path.sep)) {
+          fs.unlinkSync(orphan);
+        }
+      }
+    }
+  } catch {
+    // Non-fatal cleanup error
+  }
+
+  return {
+    ...config,
+    images: nextImages,
+  };
 }
 
 function detectImageType(buf: Buffer): { ext: 'png' | 'jpg' | 'webp' | 'ico'; mime: string } | null {
@@ -348,6 +409,7 @@ async function startServer(): Promise<void> {
     res.json({
       configured: envManaged || hasClaimed,
       envManaged,
+      requiresSetupKey: false,
     });
   });
 
@@ -445,8 +507,19 @@ async function startServer(): Promise<void> {
       res.status(400).json({ error: 'Dados inválidos. Verifique URLs de imagem e campos.' });
       return;
     }
-    writeFileAtomic(CONFIG_FILE, JSON.stringify(sanitized, null, 2));
-    res.json(sanitized);
+
+    let finalConfig = sanitized;
+    if (process.env.NODE_ENV !== 'production') {
+      try {
+        finalConfig = promoteUploadsToPublicBrand(sanitized);
+        writeFileAtomic(PUBLIC_CONFIG_FILE, JSON.stringify(finalConfig, null, 2), 0o644);
+      } catch {
+        // Fallback to writing data/site-config.json only if public/ is read-only
+      }
+    }
+
+    writeFileAtomic(CONFIG_FILE, JSON.stringify(finalConfig, null, 2));
+    res.json(finalConfig);
   });
 
   app.post('/api/dev/upload', requireDevAuth, (req: Request, res: Response) => {
@@ -497,6 +570,37 @@ async function startServer(): Promise<void> {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.sendFile(resolved);
+  });
+
+  app.get('/favicon.ico', (_req: Request, res: Response) => {
+    const staticFavicon = path.join(PUBLIC_DIR, 'favicon.ico');
+    if (fs.existsSync(staticFavicon)) {
+      res.sendFile(staticFavicon);
+      return;
+    }
+
+    const activeFavicon = readSiteConfig().images.faviconUrl;
+    const brandMatch = /^\/brand\/([0-9a-f-]+\.(png|jpg|webp|ico))$/.exec(activeFavicon);
+    if (brandMatch) {
+      const target = path.resolve(PUBLIC_BRAND_DIR, brandMatch[1]);
+      if (target.startsWith(PUBLIC_BRAND_DIR + path.sep) && fs.existsSync(target)) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.sendFile(target);
+        return;
+      }
+    }
+
+    const uploadMatch = /^\/uploads\/([0-9a-f-]+\.(png|jpg|webp|ico))$/.exec(activeFavicon);
+    if (uploadMatch) {
+      const target = path.resolve(UPLOADS_DIR, uploadMatch[1]);
+      if (target.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(target)) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.sendFile(target);
+        return;
+      }
+    }
+
+    res.status(204).end();
   });
 
   if (process.env.NODE_ENV !== 'production') {
