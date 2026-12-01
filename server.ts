@@ -1,4 +1,8 @@
-import app from './api-app';
+import express from 'express';
+import apiApp from './api-app';
 
-// A Vercel detecta este Express app pelo server.ts e o executa como Function.
+// Entry point reconhecido pela Vercel para executar a aplicação Express.
+const app = express();
+app.use(apiApp);
+
 export default app;
