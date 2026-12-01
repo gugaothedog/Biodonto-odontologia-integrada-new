@@ -48,9 +48,6 @@ function sessionSecret(): string {
   if (!value || value.length < 32) throw new Error('Configure SESSION_SECRET com pelo menos 32 caracteres.');
   return value;
 }
-function envPassword(): string | null {
-  return process.env.DEV_ADMIN_PASSWORD || null;
-}
 function hashPassword(password: string, salt = crypto.randomBytes(16).toString('hex')) {
   return { salt, hash: crypto.scryptSync(password, salt, 64).toString('hex') };
 }
@@ -162,7 +159,7 @@ app.get('/api/site-config', async (_req, res) => {
 
 app.get('/api/dev/status', async (_req, res) => {
   try {
-    res.json({ configured: Boolean(envPassword() || await getAuth()), envManaged: Boolean(envPassword()) });
+    res.json({ configured: Boolean(await getAuth()), envManaged: false });
   } catch (error) {
     console.error('auth status failed', error);
     res.status(503).json({ error: 'Armazenamento não configurado.' });
@@ -173,7 +170,7 @@ app.post('/api/dev/claim', async (req, res) => {
   try {
     const ip = getIp(req);
     if (!(await allowedAttempt(ip))) { res.status(429).json({ error: 'Muitas tentativas. Tente novamente mais tarde.' }); return; }
-    if (envPassword() || await getAuth()) { res.status(409).json({ error: 'A senha já foi configurada.' }); return; }
+    if (await getAuth()) { res.status(409).json({ error: 'A senha já foi configurada.' }); return; }
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     if (password.length < 8 || password.length > 128) { res.status(400).json({ error: 'A senha deve ter entre 8 e 128 caracteres.' }); return; }
     const auth = { ...hashPassword(password), updatedAt: new Date().toISOString() };
@@ -192,15 +189,8 @@ app.post('/api/dev/login', async (req, res) => {
     const ip = getIp(req);
     if (!(await allowedAttempt(ip))) { res.status(429).json({ error: 'Muitas tentativas.' }); return; }
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    let valid = false;
-    if (envPassword()) {
-      const a = crypto.createHash('sha256').update(password).digest();
-      const b = crypto.createHash('sha256').update(envPassword()!).digest();
-      valid = a.length === b.length && crypto.timingSafeEqual(a, b);
-    } else {
-      const stored = await getAuth();
-      valid = Boolean(stored && password && verifyPassword(password, stored));
-    }
+    const stored = await getAuth();
+    const valid = Boolean(stored && password && verifyPassword(password, stored));
     if (!valid) {
       await recordFailedAttempt(ip);
       res.status(401).json({ error: 'Senha incorreta.' });
@@ -216,7 +206,6 @@ app.post('/api/dev/login', async (req, res) => {
 
 app.post('/api/dev/change-password', requireDevAuth, async (req, res) => {
   try {
-    if (envPassword()) { res.status(400).json({ error: 'Senha gerenciada pela variável DEV_ADMIN_PASSWORD.' }); return; }
     const current = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
     const next = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
     const stored = await getAuth();
