@@ -147,7 +147,7 @@ async function getAuth(): Promise<StoredAuth | null> {
   return await redisClient().get<StoredAuth>('biodonto:admin-auth');
 }
 function getIp(req: Request): string {
-  return (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip || 'unknown';
+  return req.ip || 'unknown';
 }
 
 app.get('/api/site-config', async (_req, res) => {
@@ -245,7 +245,7 @@ app.put('/api/site-config', requireDevAuth, async (req, res) => {
 app.post('/api/dev/upload', requireDevAuth, async (req, res) => {
   try {
     const data = typeof req.body?.dataBase64 === 'string' ? req.body.dataBase64 : '';
-    if (!data || data.length > 4_300_000) { res.status(400).json({ error: 'Imagem inválida ou maior que 5MB.' }); return; }
+    if (!data || data.length > 4_300_000) { res.status(400).json({ error: 'Imagem inválida ou maior que 3MB.' }); return; }
     const cleaned = data.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
     const buffer = Buffer.from(cleaned, 'base64');
     if (!buffer.length || buffer.length > 3 * 1024 * 1024) { res.status(400).json({ error: 'Imagem excede o limite de 3MB.' }); return; }
