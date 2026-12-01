@@ -34,6 +34,7 @@ const DEFAULT_CONFIG: SiteConfig = {
 };
 
 const app = express();
+app.set('trust proxy', true);
 app.use(express.json({ limit: '4.3mb' }));
 
 function redisClient(): Redis {
