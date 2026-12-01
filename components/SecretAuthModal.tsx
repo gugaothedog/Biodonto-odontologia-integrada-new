@@ -15,13 +15,13 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
   const [configured, setConfigured] = useState<boolean>(true);
   const [envManaged, setEnvManaged] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
-  const [hasError, setHasError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen) {
       setPassword('');
-      setHasError(false);
+      setErrorMessage('');
       return;
     }
 
@@ -64,7 +64,7 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
     if (!password || loading) return;
 
     setLoading(true);
-    setHasError(false);
+    setErrorMessage('');
 
     try {
       const endpoint = configured ? '/api/dev/login' : '/api/dev/claim';
@@ -74,22 +74,26 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
         body: JSON.stringify({ password }),
       });
 
+      const data = (await res.json().catch(() => ({}))) as {
+        token?: string;
+        error?: string;
+      };
+
       if (!res.ok) {
-        setHasError(true);
+        setErrorMessage(data.error || `Não foi possível entrar (erro ${res.status}).`);
         setPassword('');
         inputRef.current?.focus();
         return;
       }
 
-      const data = (await res.json()) as { token?: string };
       if (data.token) {
         setPassword('');
         onAuthenticated(data.token, envManaged);
       } else {
-        setHasError(true);
+        setErrorMessage(data.error || 'O servidor não retornou uma sessão válida.');
       }
     } catch {
-      setHasError(true);
+      setErrorMessage('Não foi possível conectar ao servidor. Verifique a implantação e tente novamente.');
     } finally {
       setLoading(false);
     }
@@ -111,18 +115,38 @@ export const SecretAuthModal: React.FC<SecretAuthModalProps> = ({
           value={password}
           onChange={(e) => {
             setPassword(e.target.value);
-            if (hasError) setHasError(false);
+            if (errorMessage) setErrorMessage('');
           }}
           placeholder={configured ? 'Senha' : 'Definir senha (8+ caracteres)'}
           autoComplete={configured ? 'current-password' : 'new-password'}
           minLength={configured ? 1 : 8}
           disabled={loading}
+          aria-invalid={Boolean(errorMessage)}
+          aria-describedby={errorMessage ? 'dev-login-error' : undefined}
           className={`w-full px-4 py-3 rounded-xl bg-white text-gray-900 placeholder-gray-400 shadow-2xl outline-none border-2 transition-all ${
-            hasError
+            errorMessage
               ? 'border-red-500 ring-2 ring-red-500/30'
               : 'border-transparent focus:border-[#64B5F6]'
           }`}
         />
+        {errorMessage && (
+          <p
+            id="dev-login-error"
+            role="alert"
+            aria-live="polite"
+            className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+          >
+            {errorMessage}
+          </p>
+        )}
+        {loading && (
+          <p className="mt-2 text-center text-sm text-white" role="status">
+            Verificando...
+          </p>
+        )}
+        <button type="submit" disabled={loading || !password} className="sr-only">
+          Entrar
+        </button>
       </form>
     </div>
   );
